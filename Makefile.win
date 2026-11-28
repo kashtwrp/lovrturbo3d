@@ -1,0 +1,34 @@
+# Windows Target Makefile (MSYS2 MinGW64 / MinGW-w64)
+CC      ?= gcc
+AR      ?= ar
+CFLAGS  ?= -std=gnu17 -O3 -mavx2 -mfma -fopenmp -DNDEBUG -Wall -Wextra -Wno-unused-parameter -DLOVR_TURBOGI -DLOVR_DISABLE_THREAD -D__STDC_NO_THREADS__ -Isrc/lib/std
+LDFLAGS ?= -mwindows -lm -fopenmp -lpthread -luser32 -lgdi32 -lcomdlg32
+
+BOX3D_DIR := deps/box3d
+BOX3D_SRC := $(wildcard $(BOX3D_DIR)/src/*.c)
+BOX3D_OBJ := $(patsubst %.c,build_win/%.o,$(BOX3D_SRC))
+
+EDITOR_SRC := editor/main_win32.c editor/editor_core.c src/util.c \
+              src/modules/physics/physics.c src/core/turbogi.c src/core/gpu_turbogi.c src/core/cscript.c
+EDITOR_OBJ := $(patsubst %.c,build_win/%.o,$(EDITOR_SRC))
+
+.PHONY: all clean
+
+all: build_win/lovr_editor.exe
+
+build_win/$(BOX3D_DIR)/src/%.o: $(BOX3D_DIR)/src/%.c
+	@mkdir -p $(dir $@)
+	$(CC) -std=gnu17 -O3 -mavx2 -mfma -DNDEBUG -I$(BOX3D_DIR)/include -I$(BOX3D_DIR)/src -c $< -o $@
+
+build_win/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -Isrc -Isrc/modules -I$(BOX3D_DIR)/include -Ieditor -c $< -o $@
+
+build_win/libbox3d.a: $(BOX3D_OBJ)
+	$(AR) rcs $@ $^
+
+build_win/lovr_editor.exe: $(EDITOR_OBJ) build_win/libbox3d.a
+	$(CC) $(EDITOR_OBJ) build_win/libbox3d.a $(LDFLAGS) -o $@
+
+clean:
+	rm -rf build_win

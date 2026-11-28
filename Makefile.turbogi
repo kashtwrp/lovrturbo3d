@@ -1,0 +1,43 @@
+# Fast POSIX Makefile for LÖVR (Box3D Physics + TurboGI SIMD/OpenMP Renderer)
+CC      ?= gcc
+CFLAGS  ?= -std=gnu17 -O3 -mavx2 -mfma -fopenmp -DNDEBUG -Wall -Wextra
+LDFLAGS ?= -lm -lpthread -fopenmp
+
+BOX3D_DIR := deps/box3d
+BOX3D_SRC := $(filter-out $(BOX3D_DIR)/src/wide8.c,$(wildcard $(BOX3D_DIR)/src/*.c))
+BOX3D_OBJ := $(patsubst %.c,build/%.o,$(BOX3D_SRC)) build/$(BOX3D_DIR)/src/wide8.o
+
+CORE_OBJ  := build/src/util.o build/src/core/job.o \
+             build/src/modules/physics/physics.o \
+             build/src/core/turbogi.o build/src/core/gpu_turbogi.o
+
+.PHONY: all test clean
+
+all: build/liblovr_box3d_turbogi.a build/test_box3d_turbogi
+
+build/$(BOX3D_DIR)/src/wide8.o: $(BOX3D_DIR)/src/wide8.c
+	@mkdir -p $(dir $@)
+	$(CC) -std=gnu17 -O3 -mavx2 -mfma -DNDEBUG -I$(BOX3D_DIR)/include -I$(BOX3D_DIR)/src -c $< -o $@
+
+build/$(BOX3D_DIR)/src/%.o: $(BOX3D_DIR)/src/%.c
+	@mkdir -p $(dir $@)
+	$(CC) -std=gnu17 -O3 -mavx2 -mfma -DNDEBUG -I$(BOX3D_DIR)/include -I$(BOX3D_DIR)/src -c $< -o $@
+
+build/src/%.o: src/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DLOVR_TURBOGI -Isrc -Isrc/modules -I$(BOX3D_DIR)/include -c $< -o $@
+
+build/libbox3d.a: $(BOX3D_OBJ)
+	ar rcs $@ $^
+
+build/liblovr_box3d_turbogi.a: $(CORE_OBJ) build/libbox3d.a
+	ar rcs $@ $(CORE_OBJ)
+
+build/test_box3d_turbogi: test/test_box3d_turbogi.c $(CORE_OBJ) build/libbox3d.a
+	$(CC) $(CFLAGS) -DLOVR_TURBOGI -Isrc -Isrc/modules -I$(BOX3D_DIR)/include $< $(CORE_OBJ) build/libbox3d.a $(LDFLAGS) -o $@
+
+test: build/test_box3d_turbogi
+	./build/test_box3d_turbogi
+
+clean:
+	rm -rf build *.ppm
