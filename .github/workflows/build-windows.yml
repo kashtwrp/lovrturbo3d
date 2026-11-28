@@ -1,0 +1,52 @@
+name: Build LÖVR Windows Editor (Box3D + TurboGI + TinyECS)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Build Windows x64 (lovr_editor.exe)
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 MinGW-w64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-libgomp
+            mingw-w64-x86_64-make
+
+      - name: Build lovr_editor.exe (C17 + AVX2 + OpenMP)
+        run: |
+          if [ -f lovr/Makefile.win ]; then cd lovr; fi
+          mingw32-make -f Makefile.win -j$(nproc) \
+            CC=gcc AR=ar \
+            CFLAGS="-std=gnu17 -O3 -mavx2 -mfma -fopenmp -DNDEBUG -Wall -Wextra -Wno-misleading-indentation -Wno-unused-parameter -DLOVR_TURBOGI -DLOVR_DISABLE_THREAD -D__STDC_NO_THREADS__ -Isrc/lib/std" \
+            LDFLAGS="-mwindows -lm -fopenmp -lpthread -luser32 -lgdi32 -lcomdlg32"
+          cp -f /mingw64/bin/libgomp-1.dll /mingw64/bin/libwinpthread-1.dll /mingw64/bin/libgcc_s_seh-1.dll build_win/
+          ls -lh build_win/lovr_editor.exe
+
+      - name: Upload Windows Editor Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lovr-editor-windows-x64
+          path: |
+            build_win/lovr_editor.exe
+            build_win/*.dll
+            lovr/build_win/lovr_editor.exe
+            lovr/build_win/*.dll
+          if-no-files-found: error
